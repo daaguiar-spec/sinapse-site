@@ -147,9 +147,18 @@ header.solid{background:rgba(10,10,12,.82);backdrop-filter:blur(14px);border-bot
 /* Galeria: faixa automática, todas as fotos na mesma altura */
 .gallery{padding-block:clamp(80px,10vw,140px)}
 .reel{margin-top:44px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
-.reel-track{display:flex;width:max-content;animation:reel 90s linear infinite;will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.reel{position:relative;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}
+.reel.drag{cursor:grabbing}
+.reel-track{display:flex;width:max-content;will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}
 .reel-set{display:flex;gap:16px;padding-right:16px}
-.reel img{height:clamp(220px,30vw,340px);width:auto;max-width:none;border-radius:var(--r);display:block;object-fit:cover}
+.reel img{height:clamp(220px,30vw,340px);width:auto;max-width:none;border-radius:var(--r);display:block;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+.reel-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:22px}
+.reel-nav .hint{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.reel-nav .arrows{display:flex;gap:10px}
+.rn{width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:background .25s,border-color .25s,color .25s,transform .2s}
+.rn:hover{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.rn:active{transform:scale(.94)}
+.rn svg{width:22px;height:22px}
 @keyframes reel{to{transform:translateX(-50%)}}
 
 /* Movimentos leves */
@@ -173,7 +182,7 @@ header.solid{background:rgba(10,10,12,.82);backdrop-filter:blur(14px);border-bot
 .btn:hover{background-position:100% 0}
 .btn.line{background:transparent}
 
-@media (prefers-reduced-motion:reduce){.reel{overflow-x:auto}.reel-set[aria-hidden]{display:none}}
+
 
 /* Livros */
 .books{padding-block:clamp(80px,10vw,140px);background:var(--bg-2);border-top:1px solid var(--line)}
@@ -423,6 +432,13 @@ footer{background:var(--bg-2);border-top:1px solid var(--line);padding-block:cla
         </div>
       </div>
     </div>
+    <div class="wrap reel-nav">
+      <span class="hint">Arraste para os lados ou use as setas</span>
+      <div class="arrows">
+        <button class="rn" id="reel-prev" type="button" aria-label="Fotos anteriores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="rn" id="reel-next" type="button" aria-label="Próximas fotos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
   </section>
 
   <section class="books" id="livros">
@@ -558,6 +574,34 @@ footer{background:var(--bg-2);border-top:1px solid var(--line);padding-block:cla
     });
   });
   setTimeout(function(){document.querySelectorAll(".rv:not(.in)").forEach(function(el){var r=el.getBoundingClientRect();if(r.top<innerHeight)el.classList.add("in")})},2500);
+})();
+</script>
+<script>
+(function(){
+  var reel=document.querySelector(".reel"),track=reel&&reel.querySelector(".reel-track");if(!track)return;
+  var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var x=0,v=0,half=0,target=null,dragging=false,lastX=0,lastT=0,idleUntil=0,prev=performance.now();
+  function measure(){half=track.querySelector(".reel-set").offsetWidth}
+  measure();addEventListener("resize",measure);addEventListener("load",measure);
+  function shift(k){x+=k;if(target!==null)target+=k}
+  function tick(t){
+    var dt=Math.min(64,t-prev)/16.67;prev=t;
+    if(!dragging){
+      if(target!==null){var d=target-x;x+=d*Math.min(1,.14*dt);if(Math.abs(d)<.5){x=target;target=null}}
+      else{x+=v*dt;v*=Math.pow(.94,dt);if(Math.abs(v)<.05)v=0;if(!reduce&&t>idleUntil&&half)x-=half/5400*dt}
+    }
+    if(half){while(x<=-half)shift(half);while(x>0)shift(-half)}
+    track.style.transform="translate3d("+x+"px,0,0)";
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  reel.addEventListener("pointerdown",function(e){if(e.button>0)return;dragging=true;target=null;v=0;lastX=e.clientX;lastT=performance.now();reel.classList.add("drag");try{reel.setPointerCapture(e.pointerId)}catch(_){}} );
+  reel.addEventListener("pointermove",function(e){if(!dragging)return;var n=performance.now(),dx=e.clientX-lastX;x+=dx;v=dx/Math.max(1,(n-lastT)/16.67);lastX=e.clientX;lastT=n});
+  function end(){if(!dragging)return;dragging=false;reel.classList.remove("drag");if(performance.now()-lastT>80)v=0;v=Math.max(-60,Math.min(60,v));idleUntil=performance.now()+2500}
+  reel.addEventListener("pointerup",end);reel.addEventListener("pointercancel",end);reel.addEventListener("lostpointercapture",end);
+  function jump(dir){var step=Math.max(260,reel.clientWidth*.6);v=0;target=(target===null?x:target)+dir*step;idleUntil=performance.now()+3500}
+  document.getElementById("reel-prev").addEventListener("click",function(){jump(1)});
+  document.getElementById("reel-next").addEventListener("click",function(){jump(-1)});
 })();
 </script>
 </body>
